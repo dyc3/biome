@@ -1,6 +1,11 @@
 use crate::JsRuleAction;
 use biome_analyze::{
-    Ast, FixKind, Rule, RuleDiagnostic, RuleSource, context::RuleContext, declare_lint_rule,
+    Ast, FixKind, Rule, RuleDiagnostic, RuleSource,
+    context::RuleContext,
+    declare_lint_rule,
+    shared::no_zero_fractions::{
+        DanglingDotBehavior, NoZeroFractionsKind, NoZeroFractionsState, analyze_number_literal,
+    },
 };
 use biome_console::markup;
 use biome_js_factory::make;
@@ -56,23 +61,23 @@ declare_lint_rule! {
 
 impl Rule for NoZeroFractions {
     type Query = Ast<JsNumberLiteralExpression>;
-    type State = State;
+    type State = NoZeroFractionsState;
     type Signals = Option<Self::State>;
     type Options = NoZeroFractionsOptions;
 
     fn run(ctx: &RuleContext<Self>) -> Self::Signals {
         let token = ctx.query().value_token().ok()?;
-        diagnostic_kind(token.text_trimmed())
+        analyze_number_literal(token.text_trimmed(), DanglingDotBehavior::Diagnose)
     }
 
     fn diagnostic(ctx: &RuleContext<Self>, state: &Self::State) -> Option<RuleDiagnostic> {
         let node = ctx.query();
 
-        let message = match state.kind {
-            DiagnosticKind::DanglingDot => markup! {
+        let message = match state.kind() {
+            NoZeroFractionsKind::DanglingDot => markup! {
                 "This number literal has a dangling dot."
             },
-            DiagnosticKind::ZeroFraction => markup! {
+            NoZeroFractionsKind::ZeroFraction => markup! {
                 "This number literal has a zero fraction."
             },
         };
@@ -85,7 +90,7 @@ impl Rule for NoZeroFractions {
     fn action(ctx: &RuleContext<Self>, state: &Self::State) -> Option<JsRuleAction> {
         let node = ctx.query();
         let token = node.value_token().ok()?;
-        let formatted = state.parts.format(token.text_trimmed())?;
+        let formatted = state.format(token.text_trimmed())?;
         let replacement = make_replacement_expression(&formatted);
 
         let mut mutation = ctx.root().begin();
@@ -121,105 +126,17 @@ impl Rule for NoZeroFractions {
         Some(JsRuleAction::new(
             ctx.metadata().action_category(ctx.category(), ctx.group()),
             ctx.metadata().applicability(),
-            match state.kind {
-                DiagnosticKind::DanglingDot => markup! { "Remove the dangling dot." }.to_owned(),
-                DiagnosticKind::ZeroFraction => {
+            match state.kind() {
+                NoZeroFractionsKind::DanglingDot => {
+                    markup! { "Remove the dangling dot." }.to_owned()
+                }
+                NoZeroFractionsKind::ZeroFraction => {
                     markup! { "Remove the redundant zero fraction." }.to_owned()
                 }
             },
             mutation,
         ))
     }
-}
-
-#[derive(Clone, Copy)]
-pub enum DiagnosticKind {
-    DanglingDot,
-    ZeroFraction,
-}
-
-#[derive(Clone, Copy)]
-pub struct State {
-    kind: DiagnosticKind,
-    parts: NumberLiteralParts,
-}
-
-fn diagnostic_kind(raw: &str) -> Option<State> {
-    let parts = split_number_literal(raw)?;
-    let kind = if parts.fraction(raw).is_empty() {
-        DiagnosticKind::DanglingDot
-    } else if parts.trimmed_fraction(raw) != parts.fraction(raw) {
-        DiagnosticKind::ZeroFraction
-    } else {
-        return None;
-    };
-
-    Some(State { kind, parts })
-}
-
-#[derive(Clone, Copy)]
-struct NumberLiteralParts {
-    dot_index: usize,
-    fraction_end: usize,
-}
-
-impl NumberLiteralParts {
-    fn before<'a>(&self, raw: &'a str) -> &'a str {
-        debug_assert!(self.dot_index <= raw.len());
-        raw.get(..self.dot_index).unwrap_or("")
-    }
-
-    fn fraction<'a>(&self, raw: &'a str) -> &'a str {
-        let fraction_start = self.dot_index.saturating_add(1);
-        debug_assert!(fraction_start <= self.fraction_end);
-        debug_assert!(self.fraction_end <= raw.len());
-        raw.get(fraction_start..self.fraction_end).unwrap_or("")
-    }
-
-    fn after<'a>(&self, raw: &'a str) -> &'a str {
-        debug_assert!(self.fraction_end <= raw.len());
-        raw.get(self.fraction_end..).unwrap_or("")
-    }
-
-    fn trimmed_fraction<'a>(&self, raw: &'a str) -> &'a str {
-        self.fraction(raw).trim_end_matches(['0', '_'])
-    }
-
-    fn format(&self, raw: &str) -> Option<String> {
-        let trimmed_fraction = self.trimmed_fraction(raw);
-
-        let mut formatted = String::new();
-        if self.before(raw).is_empty() && trimmed_fraction.is_empty() {
-            formatted.push('0');
-        } else {
-            formatted.push_str(self.before(raw));
-            if !trimmed_fraction.is_empty() {
-                formatted.push('.');
-                formatted.push_str(trimmed_fraction);
-            }
-        }
-        formatted.push_str(self.after(raw));
-
-        if formatted == raw {
-            None
-        } else {
-            Some(formatted)
-        }
-    }
-}
-
-fn split_number_literal(raw: &str) -> Option<NumberLiteralParts> {
-    let dot_index = raw.find('.')?;
-    let (_, after_dot) = raw.split_at(dot_index);
-    let after_dot = &after_dot[1..];
-    let fraction_end = after_dot
-        .find(|c: char| !c.is_ascii_digit() && c != '_')
-        .unwrap_or(after_dot.len());
-
-    Some(NumberLiteralParts {
-        dot_index,
-        fraction_end: dot_index + 1 + fraction_end,
-    })
 }
 
 fn make_replacement_expression(formatted: &str) -> AnyJsExpression {
