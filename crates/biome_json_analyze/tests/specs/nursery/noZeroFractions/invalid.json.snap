@@ -1,0 +1,102 @@
+---
+source: crates/biome_json_analyze/tests/spec_tests.rs
+expression: invalid.json
+---
+# Input
+```json
+{
+  "integer": 1.0,
+  "compact": 123.00e20,
+  "zero": 0.0
+}
+
+```
+
+# Diagnostics
+```
+invalid.json:2:14 lint/nursery/noZeroFractions  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i This number literal has a zero fraction.
+  
+    1 │ {
+  > 2 │   "integer": 1.0,
+      │              ^^^
+    3 │   "compact": 123.00e20,
+    4 │   "zero": 0.0
+  
+  i The fractional part is redundant. It has the same runtime value and makes the literal longer than it needs to be.
+  
+  i This rule is still being actively worked on, so it may be missing features or have rough edges. Visit https://github.com/biomejs/biome/issues/9829 for more information or to report possible bugs.
+  
+  i This rule belongs to the nursery group, which means it is not yet stable and may change in the future. Visit https://biomejs.dev/linter/#nursery for more information.
+  
+  i Safe fix: Remove the redundant zero fraction.
+  
+    1 1 │   {
+    2   │ - ··"integer":·1.0,
+      2 │ + ··"integer":·1,
+    3 3 │     "compact": 123.00e20,
+    4 4 │     "zero": 0.0
+  
+
+```
+
+```
+invalid.json:3:14 lint/nursery/noZeroFractions  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i This number literal has a zero fraction.
+  
+    1 │ {
+    2 │   "integer": 1.0,
+  > 3 │   "compact": 123.00e20,
+      │              ^^^^^^^^^
+    4 │   "zero": 0.0
+    5 │ }
+  
+  i The fractional part is redundant. It has the same runtime value and makes the literal longer than it needs to be.
+  
+  i This rule is still being actively worked on, so it may be missing features or have rough edges. Visit https://github.com/biomejs/biome/issues/9829 for more information or to report possible bugs.
+  
+  i This rule belongs to the nursery group, which means it is not yet stable and may change in the future. Visit https://biomejs.dev/linter/#nursery for more information.
+  
+  i Safe fix: Remove the redundant zero fraction.
+  
+    1 1 │   {
+    2 2 │     "integer": 1.0,
+    3   │ - ··"compact":·123.00e20,
+      3 │ + ··"compact":·123e20,
+    4 4 │     "zero": 0.0
+    5 5 │   }
+  
+
+```
+
+```
+invalid.json:4:11 lint/nursery/noZeroFractions  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  i This number literal has a zero fraction.
+  
+    2 │   "integer": 1.0,
+    3 │   "compact": 123.00e20,
+  > 4 │   "zero": 0.0
+      │           ^^^
+    5 │ }
+    6 │ 
+  
+  i The fractional part is redundant. It has the same runtime value and makes the literal longer than it needs to be.
+  
+  i This rule is still being actively worked on, so it may be missing features or have rough edges. Visit https://github.com/biomejs/biome/issues/9829 for more information or to report possible bugs.
+  
+  i This rule belongs to the nursery group, which means it is not yet stable and may change in the future. Visit https://biomejs.dev/linter/#nursery for more information.
+  
+  i Safe fix: Remove the redundant zero fraction.
+  
+    2 2 │     "integer": 1.0,
+    3 3 │     "compact": 123.00e20,
+    4   │ - ··"zero":·0.0
+      4 │ + ··"zero":·0
+    5 5 │   }
+    6 6 │   
+  
+
+```

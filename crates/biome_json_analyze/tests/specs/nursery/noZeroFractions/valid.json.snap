@@ -1,0 +1,14 @@
+---
+source: crates/biome_json_analyze/tests/spec_tests.rs
+expression: valid.json
+---
+# Input
+```json
+{
+  "integer": 1,
+  "decimal": 123.456,
+  "exponent": 1e3,
+  "negative": -1.1
+}
+
+```
