@@ -1,0 +1,6 @@
+/* should generate diagnostics */
+a { opacity: 1.0; }
+a { z-index: 1.; }
+a { width: 10.0px; }
+a { flex-grow: 123.00e2; }
+a { line-height: .0; }

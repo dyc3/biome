@@ -1,0 +1,5 @@
+/* should not generate diagnostics */
+a { opacity: 1; }
+a { z-index: 1e3; }
+a { width: 10px; }
+a { line-height: .5; }

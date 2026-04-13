@@ -1,0 +1,13 @@
+---
+source: crates/biome_css_analyze/tests/spec_tests.rs
+expression: valid.css
+---
+# Input
+```css
+/* should not generate diagnostics */
+a { opacity: 1; }
+a { z-index: 1e3; }
+a { width: 10px; }
+a { line-height: .5; }
+
+```
