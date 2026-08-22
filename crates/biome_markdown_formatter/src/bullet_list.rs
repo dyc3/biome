@@ -62,18 +62,24 @@ impl BulletListPrinter {
     /// printed in a way that Markdown parses back as one list.
     pub(crate) fn new(node: &MdBulletList, list_sibling_index: usize) -> Self {
         let marker_plan = ListMarkerPlan::from_list(node, list_sibling_index);
-
-        Self {
-            bullets: node
-                .iter()
-                .enumerate()
-                .map(|(index, item)| ListBullet {
-                    node: item,
-                    unordered_marker: marker_plan.unordered_marker,
-                    target_ordered_marker: marker_plan.ordered_marker_for_index(index),
-                })
-                .collect(),
+        let mut bullets = node
+            .iter()
+            .enumerate()
+            .map(|(index, item)| ListBullet {
+                node: item,
+                unordered_marker: marker_plan.unordered_marker,
+                target_ordered_marker: marker_plan.ordered_marker_for_index(index),
+                keep_pre_marker: false,
+            })
+            .collect::<Vec<_>>();
+        let keep_pre_marker = bullets
+            .first()
+            .is_some_and(|bullet| !bullet.is_nested() && bullet.keep_pre_marker());
+        for bullet in &mut bullets {
+            bullet.keep_pre_marker = keep_pre_marker;
         }
+
+        Self { bullets }
     }
 }
 
@@ -195,6 +201,11 @@ pub(crate) struct ListBullet {
     /// This includes both the number and the delimiter. It is `None` for
     /// unordered lists.
     target_ordered_marker: Option<TargetMarker>,
+    /// Whether to preserve the indentation before the marker.
+    ///
+    /// Every bullet in a parsed list shares the same containing list item and
+    /// nesting state, so the formatter computes this once for the whole list.
+    keep_pre_marker: bool,
 }
 
 impl ListBullet {
@@ -218,7 +229,7 @@ impl ListBullet {
             .is_some_and(|list_item| {
                 list_item
                     .siblings(Direction::Next)
-                    // We skip 1 because usually the next sibling is a MdNewline
+                    // Sibling iteration begins with `list_item` itself.
                     .skip(1)
                     .any(|s| MdIndentCodeBlock::can_cast(s.kind()))
             })
@@ -261,7 +272,7 @@ impl Format<MarkdownFormatContext> for ListBullet {
             .map_or_else(|| marker.text_trimmed().len(), |target| target.width());
 
         let source_pre_marker_width = indent_width(&prefix.pre_marker_indent())?;
-        let keep_pre_marker = self.keep_pre_marker() && !self.is_nested();
+        let keep_pre_marker = self.keep_pre_marker;
         let pre_marker_width = if keep_pre_marker {
             source_pre_marker_width
         } else {
