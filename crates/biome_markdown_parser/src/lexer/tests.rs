@@ -1,7 +1,7 @@
 #![cfg(test)]
 #![expect(unused_mut, unused_variables)]
 
-use super::{MarkdownLexer, TextSize};
+use super::{MarkdownLexer, TextRange, TextSize};
 use crate::lexer::MarkdownLexContext;
 use biome_markdown_syntax::MarkdownSyntaxKind::*;
 use biome_parser::lexer::{BufferedLexer, Lexer};
@@ -418,6 +418,103 @@ fn hard_line_break_many_trailing_spaces() {
         MD_TEXTUAL_LITERAL:4, // "text"
         MD_HARD_LINE_LITERAL:5, // "    \n"
         MD_TEXTUAL_LITERAL:4, // "more"
+    }
+}
+
+#[test]
+fn textual_long_whitespace_run() {
+    let source = format!("left{}right", " ".repeat(4096));
+
+    assert_lex! {
+        source.as_str(),
+        MD_TEXTUAL_LITERAL:4105,
+    }
+}
+
+#[test]
+fn closing_hashes_after_mixed_whitespace() {
+    assert_lex! {
+        MarkdownLexContext::HeadingContent,
+        "heading \t ##\n",
+        MD_TEXTUAL_LITERAL:7,
+        MD_TEXTUAL_LITERAL:1,
+        MD_TEXTUAL_LITERAL:1,
+        MD_TEXTUAL_LITERAL:1,
+        HASH:1,
+        HASH:1,
+        NEWLINE:1,
+    }
+}
+
+#[test]
+fn closing_hashes_after_long_whitespace_run() {
+    let source = format!("heading{}##\n", " ".repeat(4096));
+    let mut lexer = MarkdownLexer::from_str(&source);
+
+    assert_eq!(
+        lexer.next_token(MarkdownLexContext::HeadingContent),
+        MD_TEXTUAL_LITERAL
+    );
+    assert_eq!(lexer.current_range().len(), TextSize::from(7));
+
+    for _ in 0..4096 {
+        assert_eq!(
+            lexer.next_token(MarkdownLexContext::HeadingContent),
+            MD_TEXTUAL_LITERAL
+        );
+        assert_eq!(lexer.current_range().len(), TextSize::from(1));
+    }
+
+    assert_eq!(
+        lexer.next_token(MarkdownLexContext::HeadingContent),
+        HASH
+    );
+    assert_eq!(
+        lexer.next_token(MarkdownLexContext::HeadingContent),
+        HASH
+    );
+    assert_eq!(
+        lexer.next_token(MarkdownLexContext::HeadingContent),
+        NEWLINE
+    );
+    assert_eq!(lexer.next_token(MarkdownLexContext::HeadingContent), EOF);
+}
+
+#[test]
+fn trailing_spaces_at_eof() {
+    assert_lex! {
+        "text  ",
+        MD_TEXTUAL_LITERAL:4,
+        WHITESPACE:2,
+    }
+}
+
+#[test]
+fn whitespace_run_stops_at_lexer_range_end() {
+    let source = "text    suffix";
+    let mut lexer = MarkdownLexer::from_range(
+        source,
+        TextRange::new(TextSize::from(0), TextSize::from(6)),
+    )
+    .unwrap();
+
+    assert_eq!(
+        lexer.next_token(MarkdownLexContext::Regular),
+        MD_TEXTUAL_LITERAL
+    );
+    assert_eq!(lexer.current_range().len(), TextSize::from(4));
+    assert_eq!(lexer.next_token(MarkdownLexContext::Regular), WHITESPACE);
+    assert_eq!(lexer.current_range().len(), TextSize::from(2));
+    assert_eq!(lexer.next_token(MarkdownLexContext::Regular), EOF);
+}
+
+#[test]
+fn hard_line_break_after_tab() {
+    assert_lex! {
+        "text\t  \nmore",
+        MD_TEXTUAL_LITERAL:5,
+        MD_HARD_LINE_LITERAL:3,
+        MD_TEXTUAL_LITERAL:4,
     }
 }
 
